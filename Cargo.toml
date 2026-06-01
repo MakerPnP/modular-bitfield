@@ -33,6 +33,14 @@ version.workspace = true
 [dependencies]
 modular-bitfield-impl = { path = "impl", version = "0.14.0-pre" }
 static_assertions = "1.1"
+defmt = { version = "1.0.1", optional = true }
+
+[features]
+default = []
+defmt = [
+    "dep:defmt",
+    "modular-bitfield-impl/defmt"
+]
 
 [dev-dependencies]
 bitfield = "0.19"

@@ -30,9 +30,17 @@ fn generate_specifier_for(bits: usize) -> TokenStream2 {
     } else {
         quote! {{ ((1 as #in_out) << #bits) - 1 }}
     };
+    #[cfg(any(feature = "defmt"))]
+    let defmt_derive = quote! {
+        #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+    };
+    #[cfg(not(feature = "defmt"))]
+    let defmt_derive = quote! {};
+
     quote! {
         #[doc = #doc_comment]
         #[derive(Copy, Clone)]
+        #defmt_derive
         pub enum #ident {}
 
         impl crate::Specifier for #ident {
