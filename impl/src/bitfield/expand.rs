@@ -4,7 +4,13 @@ use super::{
     BitfieldStruct,
 };
 use proc_macro2::TokenStream as TokenStream2;
-use quote::{format_ident, quote_spanned, ToTokens};
+#[cfg(feature = "defmt")]
+use quote::quote;
+use quote::{
+    format_ident,
+    quote_spanned,
+    ToTokens
+};
 use syn::{self, punctuated::Punctuated, spanned::Spanned as _, Token};
 
 impl BitfieldStruct {
@@ -21,6 +27,7 @@ impl BitfieldStruct {
         let bytes_check = self.expand_optional_bytes_check(config);
         let repr_impls_and_checks = self.expand_repr_from_impls_and_checks(config);
         let debug_impl = self.generate_debug_impl(config);
+        let defmt_impl = self.generate_defmt_impl(config);
 
         quote_spanned!(span=>
             #struct_definition
@@ -32,6 +39,7 @@ impl BitfieldStruct {
             #bytes_check
             #repr_impls_and_checks
             #debug_impl
+            #defmt_impl
         )
     }
 
@@ -151,6 +159,70 @@ impl BitfieldStruct {
         ))
     }
 
+    #[cfg(not(feature = "defmt"))]
+    pub fn generate_defmt_impl(&self, _config: &Config) -> Option<TokenStream2> {
+        None
+    }
+
+    #[cfg(feature = "defmt")]
+    pub fn generate_defmt_impl(&self, config: &Config) -> Option<TokenStream2> {
+        let span = self.item_struct.span();
+        let ident = &self.item_struct.ident;
+        let (impl_generics, ty_generics, where_clause) = self.item_struct.generics.split_for_impl();
+        let fields = self.field_infos(config).enumerate().map(|(index, info)| {
+            let FieldInfo {
+                index: _,
+                field,
+                config,
+            } = &info;
+            if config.skip_getters() {
+                return None;
+            }
+            let field_span = field.span();
+            let field_name = if field.ident.is_some() {
+                info.name()
+            } else {
+                "?".to_string()
+            };
+            let field_ident = info.ident_frag();
+            let field_getter = field.ident.as_ref().map_or_else(
+                || format_ident!("get_{}_or_err", field_ident),
+                |_| format_ident!("{}_or_err", field_ident),
+            );
+
+            let field = quote_spanned!(field_span=>
+                ::defmt::write!(f, #field_name);
+                ::defmt::write!(f, "=");
+                self.#field_getter()
+                    .as_ref()
+                    .map_or_else(
+                        |__bf_err| ::defmt::write!(f, "ERROR({})", __bf_err),
+                        |__bf_field| ::defmt::write!(f, "{}", __bf_field)
+                    );
+            );
+            if index == 0 {
+                Some(quote! {
+                    #field
+                })
+            } else {
+                Some(quote! {
+                    ::defmt::write!(f, ", ");
+                    #field
+                })
+            }
+        });
+        let ident_str = ident.to_string();
+        Some(quote_spanned!(span=>
+            impl #impl_generics ::defmt::Format for #ident #ty_generics #where_clause {
+                fn format(&self, f: ::defmt::Formatter) {
+                    ::defmt::write!(f, #ident_str);
+                    ::defmt::write!(f, " {{ ");
+                    #( #fields )*
+                    ::defmt::write!(f, " }} ");
+                }
+            }
+        ))
+    }
     /// Generates the expression denoting the sum of all field bit specifier sizes.
     ///
     /// # Example

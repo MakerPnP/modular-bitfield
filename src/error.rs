@@ -12,6 +12,12 @@ impl core::fmt::Display for OutOfBounds {
     }
 }
 
+#[cfg(feature = "defmt")]
+impl defmt::Format for OutOfBounds {
+    fn format(&self, f: defmt::Formatter) {
+        defmt::write!(f, "encountered an out of bounds value")
+    }
+}
 /// The bitfield contained an invalid bit pattern.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidBitPattern<Bytes> {
@@ -43,5 +49,15 @@ impl<Bytes> InvalidBitPattern<Bytes> {
     #[inline]
     pub fn invalid_bytes(self) -> Bytes {
         self.invalid_bytes
+    }
+}
+
+#[cfg(feature = "defmt")]
+impl<Bytes> defmt::Format for InvalidBitPattern<Bytes> {
+    fn format(&self, f: defmt::Formatter) {
+        defmt::write!(
+            f,
+            "encountered an invalid bit pattern",
+        )
     }
 }
